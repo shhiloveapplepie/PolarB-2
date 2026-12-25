@@ -651,23 +651,29 @@ fn settings_screen(app: &mut PolarBApp, ui: &mut egui::Ui) {
             ui.horizontal(|ui| { ui.label(RichText::new("Target language").color(theme.text_dim)); if ui.text_edit_singleline(&mut s.lyrics_target_lang).changed() { changed = true; } });
             ui.add_space(6.0);
             ui.label(RichText::new("Providers (priority order, top = first)").font(bold_font(13.5)).color(theme.text));
-            ui.label(RichText::new("Tap a provider to enable/disable it. Disabled providers are skipped.").size(11.5).color(theme.text_dim));
+            ui.label(RichText::new("Use arrows to reorder. Tap name to enable/disable.").size(11.5).color(theme.text_dim));
             ui.add_space(4.0);
-            let order = provider_order(&s.lyrics_order);
-            let mut off = s.lyrics_off.clone();
-            for provider in order {
-                let enabled = !provider_off(provider, &off);
-                let label = format!("{}  {}", if enabled { "●" } else { "○" }, provider.label());
-                let color = if enabled { theme.text } else { theme.text_dim };
-                if ui.add(egui::Button::new(RichText::new(label).size(13.0).color(color)).frame(false)).clicked() {
-                    let mut ids: Vec<String> = off.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
-                    if enabled { if !ids.iter().any(|x| x==provider.id()) { ids.push(provider.id().to_string()); } }
-                    else { ids.retain(|x| x != provider.id()); }
-                    off = ids.join(",");
-                    s.lyrics_off = off.clone();
-                    changed = true;
-                }
+            let mut order: Vec<_> = provider_order(&s.lyrics_order);
+            let mut move_up: Option<usize> = None;
+            let mut move_down: Option<usize> = None;
+            for (idx, provider) in order.iter().copied().enumerate() {
+                let enabled = !provider_off(provider, &s.lyrics_off);
+                ui.horizontal(|ui| {
+                    if ui.small_button("▲").clicked() && idx > 0 { move_up = Some(idx); }
+                    if ui.small_button("▼").clicked() && idx + 1 < order.len() { move_down = Some(idx); }
+                    let label = format!("{}  {}", if enabled { "●" } else { "○" }, provider.label());
+                    let color = if enabled { theme.text } else { theme.text_dim };
+                    if ui.add(egui::Button::new(RichText::new(label).size(13.0).color(color)).frame(false)).clicked() {
+                        let mut ids: Vec<String> = s.lyrics_off.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+                        if enabled { if !ids.iter().any(|x| x==provider.id()) { ids.push(provider.id().to_string()); } }
+                        else { ids.retain(|x| x != provider.id()); }
+                        s.lyrics_off = ids.join(",");
+                        changed = true;
+                    }
+                });
             }
+            if let Some(i) = move_up { order.swap(i, i-1); s.lyrics_order = order.iter().map(|p| p.id()).collect::<Vec<_>>().join(","); changed = true; }
+            if let Some(i) = move_down { order.swap(i, i+1); s.lyrics_order = order.iter().map(|p| p.id()).collect::<Vec<_>>().join(","); changed = true; }
             ui.add_space(4.0);
             if ui.small_button("Reset provider order/off").clicked() { s.lyrics_order.clear(); s.lyrics_off.clear(); changed = true; }
         });
