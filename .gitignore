@@ -1,0 +1,9 @@
+/target
+/app/build
+/app/.gradle
+/local.properties
+/.gradle
+*.iml
+.idea/
+.DS_Store
+/outbox
