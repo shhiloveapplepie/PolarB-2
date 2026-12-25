@@ -457,7 +457,7 @@ public final class NativeBridge {
             o.put("duration", dur == null ? 0 : Long.parseLong(dur) / 1000L);
             try { mmr.release(); } catch (Throwable ignored) {}
         } catch (Throwable t) {
-            o.put("error", String.valueOf(t));
+            try { o.put("error", String.valueOf(t)); } catch (Throwable ignored) {}
         }
         return o;
     }
@@ -718,7 +718,9 @@ public final class NativeBridge {
             latch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {}
         JSONArray res = new JSONArray();
-        for (float f : out) res.put((double) f);
+        try {
+            for (float f : out) res.put((double) f);
+        } catch (Throwable ignored) {}
         return res;
     }
 }

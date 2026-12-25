@@ -198,7 +198,7 @@ public final class PlaybackBridge {
             p.setPlaybackParameters(new PlaybackParameters(currentSpeed, currentPitch));
             setupEffects(currentGainDb);
             applyEqNow();
-            applyVolume(p, 0f);
+            applyVolume(p, 0L);
             p.prepare();
             p.setPlayWhenReady(autoplay);
             playing = autoplay;
@@ -272,7 +272,7 @@ public final class PlaybackBridge {
         manualVolume = Math.max(0f, Math.min(1f, volume));
         MAIN.post(() -> {
             ExoPlayer p = player;
-            if (p != null) applyVolume(p, 0f);
+            if (p != null) applyVolume(p, 0L);
         });
     }
 
