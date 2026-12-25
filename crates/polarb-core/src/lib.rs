@@ -6,6 +6,8 @@ pub mod http;
 pub mod import;
 pub mod lrc;
 pub mod lyrics;
+pub mod lyrics_format;
+pub mod lyrics_sources;
 pub mod model;
 pub mod palette;
 pub mod scrobble;

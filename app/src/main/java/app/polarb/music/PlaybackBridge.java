@@ -67,6 +67,9 @@ public final class PlaybackBridge {
     private static BassBoost bassBoost;
     private static LoudnessEnhancer enhancer;
     private static int effectsSessionId = 0;
+    private static boolean eqEnabled = false;
+    private static float eqBass = 0f;
+    private static final float[] eqBands = new float[10];
 
     private PlaybackBridge() {}
 
@@ -87,6 +90,7 @@ public final class PlaybackBridge {
         }
         MAIN.removeCallbacks(TICK);
         MAIN.post(TICK);
+        MAIN.post(PlaybackBridge::applyEqNow);
         MAIN.post(() -> {
             JSONObject t;
             synchronized (PENDING_LOCK) {
@@ -189,14 +193,16 @@ public final class PlaybackBridge {
             durationMs = duration;
             epoch++;
 
+            boolean autoplay = t.optBoolean("autoplay", true);
             p.setMediaItem(item.build());
             p.setPlaybackParameters(new PlaybackParameters(currentSpeed, currentPitch));
             setupEffects(currentGainDb);
+            applyEqNow();
             applyVolume(p, 0f);
             p.prepare();
-            p.setPlayWhenReady(true);
-            playing = true;
-            buffering = true;
+            p.setPlayWhenReady(autoplay);
+            playing = autoplay;
+            buffering = autoplay;
         } catch (Throwable e) {
             log("play: " + e);
             lastError = String.valueOf(e);
@@ -288,42 +294,49 @@ public final class PlaybackBridge {
     }
 
     static void setEq(JSONObject args) {
-        final boolean enabled = args.optBoolean("enabled", false);
-        final float bass = (float) args.optDouble("bassBoost", 0.0);
+        eqEnabled = args.optBoolean("enabled", false);
+        eqBass = (float) args.optDouble("bassBoost", 0.0);
         JSONArray arr = args.optJSONArray("bands");
-        final float[] bands = new float[10];
-        if (arr != null) {
-            for (int i = 0; i < 10 && i < arr.length(); i++) {
-                bands[i] = (float) arr.optDouble(i, 0.0);
+        synchronized (eqBands) {
+            java.util.Arrays.fill(eqBands, 0f);
+            if (arr != null) {
+                for (int i = 0; i < 10 && i < arr.length(); i++) {
+                    eqBands[i] = (float) arr.optDouble(i, 0.0);
+                }
             }
         }
-        MAIN.post(() -> {
-            ExoPlayer p = player;
-            if (p == null) return;
-            try {
-                ensureEffects();
-                if (equalizer != null) {
-                    equalizer.setEnabled(enabled);
-                    if (enabled) {
-                        short[] range = equalizer.getBandLevelRange();
-                        short num = equalizer.getNumberOfBands();
-                        for (short b = 0; b < num; b++) {
-                            int idx = num <= 1 ? 0 : Math.round(b * 9.0f / (num - 1));
-                            int levelMb = Math.round(bands[idx] * 100.0f);
-                            levelMb = Math.max(range[0], Math.min(range[1], levelMb));
-                            equalizer.setBandLevel(b, (short) levelMb);
+        MAIN.post(PlaybackBridge::applyEqNow);
+    }
+
+    private static void applyEqNow() {
+        ExoPlayer p = player;
+        if (p == null) return;
+        try {
+            ensureEffects();
+            if (equalizer != null) {
+                equalizer.setEnabled(eqEnabled);
+                if (eqEnabled) {
+                    short[] range = equalizer.getBandLevelRange();
+                    short num = equalizer.getNumberOfBands();
+                    for (short b = 0; b < num; b++) {
+                        int idx = num <= 1 ? 0 : Math.round(b * 9.0f / (num - 1));
+                        int levelMb;
+                        synchronized (eqBands) {
+                            levelMb = Math.round(eqBands[idx] * 100.0f);
                         }
+                        levelMb = Math.max(range[0], Math.min(range[1], levelMb));
+                        equalizer.setBandLevel(b, (short) levelMb);
                     }
                 }
-                if (bassBoost != null) {
-                    boolean on = enabled && bass > 0.01f;
-                    bassBoost.setEnabled(on);
-                    if (on) bassBoost.setStrength((short) Math.max(0, Math.min(1000, Math.round(bass * 10f))));
-                }
-            } catch (Throwable t) {
-                log("eq: " + t);
             }
-        });
+            if (bassBoost != null) {
+                boolean on = eqEnabled && eqBass > 0.01f;
+                bassBoost.setEnabled(on);
+                if (on) bassBoost.setStrength((short) Math.max(0, Math.min(1000, Math.round(eqBass * 10f))));
+            }
+        } catch (Throwable t) {
+            log("eq: " + t);
+        }
     }
 
     private static void setupEffects(float gainDb) {

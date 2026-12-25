@@ -22,6 +22,7 @@ const LYRICS: &str = "lyrics_cache.json";
 const PALETTES: &str = "palette_cache.json";
 const YT_CACHE: &str = "yt_cache.json";
 const IMPORT_DRAFT: &str = "import_draft.json";
+const LOCAL_TRACKS: &str = "local_tracks.json";
 const ART_DIR: &str = "art";
 
 #[derive(Clone)]
@@ -147,6 +148,15 @@ impl Store {
 
     pub fn save_import_draft(&self, draft: &ImportedPlaylist) -> Result<()> {
         self.write(IMPORT_DRAFT, draft)
+    }
+
+    pub fn local_tracks(&self) -> Vec<Track> {
+        let tracks: Vec<Track> = self.read(LOCAL_TRACKS);
+        tracks.into_iter().filter(|track| track.is_local()).collect()
+    }
+
+    pub fn save_local_tracks(&self, tracks: &[Track]) -> Result<()> {
+        self.write(LOCAL_TRACKS, tracks)
     }
 
     pub fn clear_import_draft(&self) -> Result<()> {

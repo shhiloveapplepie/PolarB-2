@@ -14,11 +14,113 @@ use crate::util::{clean_song_title, clean_text, normalize_match, now_unix, APP_U
 const LRCLIB_BASE: &str = "https://lrclib.net/api";
 const TRANSLATE_BASE: &str = "https://translate.googleapis.com/translate_a/single";
 
+/// Every supported lyrics source, in the default priority order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LyricsProvider {
+    YouLyPlus,
+    BetterLyrics,
+    BetterLyricsPortato,
+    Binimum,
+    Irclib,
+    IrcRed,
+    Kugou,
+    Megalobiz,
+    SimpMusic,
+    Unison,
+    PaxsenixSpotify,
+    PaxsenixAppleMusic,
+    PaxsenixMusixmatch,
+}
+
+pub const PROVIDERS: [LyricsProvider; 13] = [
+    LyricsProvider::YouLyPlus,
+    LyricsProvider::BetterLyrics,
+    LyricsProvider::BetterLyricsPortato,
+    LyricsProvider::Binimum,
+    LyricsProvider::Irclib,
+    LyricsProvider::IrcRed,
+    LyricsProvider::Kugou,
+    LyricsProvider::Megalobiz,
+    LyricsProvider::SimpMusic,
+    LyricsProvider::Unison,
+    LyricsProvider::PaxsenixSpotify,
+    LyricsProvider::PaxsenixAppleMusic,
+    LyricsProvider::PaxsenixMusixmatch,
+];
+
+impl LyricsProvider {
+    /// Stable id used in settings and in the UI provider list.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::YouLyPlus => "youlyplus",
+            Self::BetterLyrics => "betterlyrics",
+            Self::BetterLyricsPortato => "betterlyrics_portato",
+            Self::Binimum => "binimum",
+            Self::Irclib => "lrclib",
+            Self::IrcRed => "lrcred",
+            Self::Kugou => "kugou",
+            Self::Megalobiz => "megalobiz",
+            Self::SimpMusic => "simpmusic",
+            Self::Unison => "unison",
+            Self::PaxsenixSpotify => "paxsenix_spotify",
+            Self::PaxsenixAppleMusic => "paxsenix_apple_music",
+            Self::PaxsenixMusixmatch => "paxsenix_musixmatch",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::YouLyPlus => "YouLyPlus",
+            Self::BetterLyrics => "BetterLyrics",
+            Self::BetterLyricsPortato => "BetterLyrics Portato",
+            Self::Binimum => "binimum",
+            Self::Irclib => "LRCLIB",
+            Self::IrcRed => "lrc.red",
+            Self::Kugou => "Kugou",
+            Self::Megalobiz => "Megalobiz",
+            Self::SimpMusic => "SimpMusic",
+            Self::Unison => "Unison",
+            Self::PaxsenixSpotify => "Paxsenix · Spotify",
+            Self::PaxsenixAppleMusic => "Paxsenix · Apple Music",
+            Self::PaxsenixMusixmatch => "Paxsenix · Musixmatch",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        PROVIDERS.into_iter().find(|provider| provider.id() == id.trim())
+    }
+}
+
+/// User-configured priority order. Unknown ids are ignored; an empty order
+/// falls back to [`PROVIDERS`].
+pub fn provider_order(order: &str) -> Vec<LyricsProvider> {
+    let mut out: Vec<LyricsProvider> = Vec::new();
+    for id in order.split(',') {
+        if let Some(provider) = LyricsProvider::from_id(id) {
+            if !out.contains(&provider) {
+                out.push(provider);
+            }
+        }
+    }
+    if out.is_empty() {
+        out.extend(PROVIDERS);
+    }
+    out
+}
+
+pub fn provider_off(provider: LyricsProvider, off: &str) -> bool {
+    off.split(',').any(|id| id.trim() == provider.id())
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct LyricsOptions {
     pub translate: bool,
     pub romanize: bool,
     pub target_lang: String,
+    /// Comma-separated provider ids in priority order; empty = default.
+    pub order: String,
+    /// Comma-separated provider ids to skip.
+    pub off: String,
 }
 
 impl LyricsOptions {
@@ -27,6 +129,8 @@ impl LyricsOptions {
             translate,
             romanize,
             target_lang: target_lang.to_string(),
+            order: String::new(),
+            off: String::new(),
         }
     }
 }
@@ -46,11 +150,25 @@ pub fn fetch_lyrics(http: &Http, track: &Track, options: &LyricsOptions) -> Resu
         let _ = enrich_doc(http, &mut doc, options);
         return Ok(Some(doc));
     }
-    let Some(mut doc) = fetch_lrclib(http, track)? else {
-        return Ok(None);
-    };
-    let _ = enrich_doc(http, &mut doc, options);
-    Ok(Some(doc))
+    for provider in provider_order(&options.order) {
+        if provider_off(provider, &options.off) {
+            continue;
+        }
+        let doc = if provider == LyricsProvider::Irclib {
+            fetch_lrclib(http, track).unwrap_or(None)
+        } else {
+            crate::lyrics_sources::fetch_provider(http, track, provider)
+        };
+        let Some(doc) = doc else { continue };
+        let doc = crate::lyrics_sources::finalize(doc, track);
+        if doc.lines.is_empty() && !doc.instrumental {
+            continue;
+        }
+        let mut doc = doc;
+        let _ = enrich_doc(http, &mut doc, options);
+        return Ok(Some(doc));
+    }
+    Ok(None)
 }
 
 fn sidecar_lyrics(track: &Track) -> Option<LyricsDoc> {

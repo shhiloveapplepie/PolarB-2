@@ -231,11 +231,26 @@ pub struct YtLibrary {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(default)]
+pub struct LyricWord {
+    /// Start time of this word/syllable in milliseconds.
+    pub start_ms: Option<u64>,
+    /// End time in milliseconds when the provider gives one.
+    pub end_ms: Option<u64>,
+    /// Word text as sung (may include trailing spaces / punctuation).
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
 pub struct LyricLine {
     pub time_ms: Option<u64>,
+    /// End time of the line in milliseconds when known.
+    pub end_ms: Option<u64>,
     pub text: String,
     pub translation: Option<String>,
     pub romanization: Option<String>,
+    /// Per-word / per-syllable timings for karaoke-style highlighting.
+    pub words: Vec<LyricWord>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -270,6 +285,12 @@ impl LyricsDoc {
 
     pub fn has_romanization(&self) -> bool {
         self.lines.iter().any(|line| line.romanization.is_some())
+    }
+
+    pub fn has_word_timing(&self) -> bool {
+        self.lines
+            .iter()
+            .any(|line| line.words.iter().any(|word| word.start_ms.is_some()))
     }
 }
 
@@ -388,6 +409,8 @@ pub struct Settings {
     pub lyrics_translate: bool,
     pub lyrics_romanize: bool,
     pub lyrics_target_lang: String,
+    pub lyrics_order: String,
+    pub lyrics_off: String,
     // Privacy
     pub private_session: bool,
     pub save_history: bool,
@@ -434,6 +457,8 @@ impl Default for Settings {
             lyrics_translate: false,
             lyrics_romanize: false,
             lyrics_target_lang: "en".into(),
+            lyrics_order: String::new(),
+            lyrics_off: String::new(),
             private_session: false,
             save_history: true,
             lastfm_enabled: false,

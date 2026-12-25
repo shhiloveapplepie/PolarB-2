@@ -272,7 +272,10 @@ impl YtMusic {
         let banner = header
             .get("banner")
             .and_then(best_thumbnail)
-            .or_else(|| first_node(&data, "musicVisualHeaderRenderer").and_then(|node| node.get("foregroundThumbnail")).and_then(best_thumbnail));
+            .or_else(|| header.get("backgroundImage").and_then(best_thumbnail))
+            .or_else(|| header.get("background").and_then(best_thumbnail))
+            .or_else(|| first_node(&data, "musicVisualHeaderRenderer").and_then(|node| node.get("foregroundThumbnail")).and_then(best_thumbnail))
+            .or_else(|| first_node(&data, "musicImmersiveHeaderRenderer").and_then(|node| node.get("backgroundImage")).and_then(best_thumbnail));
         let listeners = header
             .get("monthlyListenerCount")
             .map(text_of)

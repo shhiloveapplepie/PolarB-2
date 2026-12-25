@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 md-5 = "0.10"
