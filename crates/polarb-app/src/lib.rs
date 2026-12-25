@@ -59,22 +59,39 @@ pub fn run_host() -> eframe::Result<()> {
 }
 
 #[cfg(target_os = "android")]
-#[allow(improper_ctypes_definitions)]
 #[no_mangle]
-pub extern "C" fn android_main(app: winit::platform::android::activity::AndroidApp) {
+fn android_main(app: winit::platform::android::activity::AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
             .with_tag("PolarB"),
     );
-    platform::init(&app);
-    let root = app
+    let panic_root = app
         .internal_data_path()
         .unwrap_or_else(|| PathBuf::from("/data/data/app.polarb.music/files"));
-    let native_options = options(app);
-    let _ = eframe::run_native(
-        "PolarB",
-        native_options,
-        Box::new(move |cc| build_app(cc, root.clone()).map_err(|error| -> Box<dyn std::error::Error + Send + Sync> { error.into() })),
-    );
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("PANIC: {info}");
+        let _ = std::fs::create_dir_all(&panic_root);
+        let _ = std::fs::write(panic_root.join("panic.txt"), format!("{info}"));
+    }));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        platform::init(&app);
+        let root = app
+            .internal_data_path()
+            .unwrap_or_else(|| PathBuf::from("/data/data/app.polarb.music/files"));
+        let native_options = options(app.clone());
+        if let Err(error) = eframe::run_native(
+            "PolarB",
+            native_options,
+            Box::new(move |cc| build_app(cc, root.clone()).map_err(|error| -> Box<dyn std::error::Error + Send + Sync> { error.into() })),
+        ) {
+            log::error!("eframe::run_native failed: {error}");
+        }
+    }));
+    if let Err(payload) = result {
+        let msg = if let Some(s) = payload.downcast_ref::<&str>() { (*s).to_string() }
+            else if let Some(s) = payload.downcast_ref::<String>() { s.clone() }
+            else { "unknown panic payload".to_string() };
+        log::error!("android_main panicked: {msg}");
+    }
 }
