@@ -545,7 +545,7 @@ fn stats_screen(app: &mut PolarBApp, ui: &mut egui::Ui) {
         let stats = app.stats.clone().unwrap_or_else(|| polarb_core::stats::compute_stats(&app.events, app.tz_offset, polarb_core::util::now_unix(), 30));
         let total_minutes = stats.total_secs / 60;
         let today_secs = stats.daily.last().map(|d| d.secs).unwrap_or(0) / 60;
-        let best_streak = stats.streak_days; // no separate field tracked
+        let _best_streak = stats.streak_days;
         let peak_hour = stats.hourly.iter().enumerate().max_by_key(|(_, v)| *v).map(|(i, _)| i).unwrap_or(0);
         ui.columns(2, |cols| {
             stat_card(&mut cols[0], &theme, "Minutes", &total_minutes.to_string(), "last 30 days");
@@ -784,13 +784,13 @@ fn mini_player(app: &mut PolarBApp, ui: &mut egui::Ui) {
                 let artist_resp = ui.add(egui::Label::new(RichText::new(&track.artist).size(12.0).color(theme.text_dim)).truncate().sense(Sense::click()));
                 if artist_resp.clicked() { app.open_artist_for(&track.artist, track.artist_id.as_deref()); }
             });
-            let mut open2 = open || title_clicked;
+            let _open2 = open || title_clicked;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::icon_button(ui, &theme, "skip_next", 24.0, theme.text).clicked() { app.engine.next(true); }
                 let icon = if playing { "pause" } else { "play_arrow" };
                 if widgets::icon_button(ui, &theme, icon, 28.0, theme.accent).clicked() { app.engine.toggle_play(); }
             });
-            let _ = open2;
+
         });
         // progress line
         let rect = ui.max_rect();
@@ -856,7 +856,7 @@ fn now_playing(app: &mut PolarBApp, ui: &mut egui::Ui, screen: egui::Rect) {
 
         // seek
         let dur = app.poll.duration_ms.max(track.duration as u64 * 1000);
-        let mut pos = app.seek_drag.unwrap_or(app.poll.position_ms).min(dur.max(1));
+        let pos = app.seek_drag.unwrap_or(app.poll.position_ms).min(dur.max(1));
         let mut slider = pos as f64;
         let slider_resp = ui.add(egui::Slider::new(&mut slider, 0.0..=(dur.max(1) as f64)).show_value(false).trailing_fill(true));
         if slider_resp.dragged() || slider_resp.changed() { app.seek_drag = Some(slider as u64); }

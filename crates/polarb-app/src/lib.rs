@@ -59,6 +59,7 @@ pub fn run_host() -> eframe::Result<()> {
 }
 
 #[cfg(target_os = "android")]
+#[allow(improper_ctypes_definitions)]
 #[no_mangle]
 pub extern "C" fn android_main(app: winit::platform::android::activity::AndroidApp) {
     android_logger::init_once(
